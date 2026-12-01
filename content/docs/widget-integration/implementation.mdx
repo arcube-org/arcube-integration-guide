@@ -425,6 +425,7 @@ The add-to-cart event contains the current cart snapshot. The cart includes a ro
   "timestamp": "2026-03-25T10:15:00.000Z",
   "correlationId": "uuid-from-api",
   "payload": {
+    "itemId": "tellisim-plan-001",
     "cart": {
       "correlationId": "uuid-from-api",
       "customer": {
@@ -439,6 +440,21 @@ The add-to-cart event contains the current cart snapshot. The cart includes a ro
         "country_code_name": "US",
         "isValid": true
       },
+      "passengers": [
+        {
+          "id": "cust_timestamp",
+          "firstName": "First",
+          "lastName": "Last",
+          "email": "customer@example.com",
+          "isPrimary": true
+        },
+        {
+          "id": "pax_2",
+          "firstName": "Additional",
+          "lastName": "Passenger",
+          "email": "passenger@example.com"
+        }
+      ],
       "selectedAncillaries": [
         {
           "id": "tellisim-plan-001",
