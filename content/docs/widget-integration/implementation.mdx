@@ -261,6 +261,7 @@ window.addEventListener("arcube:cart:updated", (event) => {
   {
     "id": "tellisim-plan-001",
     "ancillaryId": "ANCILLARY_ESIM_ID",
+    "category": "ESIMS",
     "vendor": "tellisim",
     "price": 1.91,
     "currency": "USD",
@@ -277,6 +278,7 @@ window.addEventListener("arcube:cart:updated", (event) => {
   {
     "id": "baggage-protection-gold",
     "ancillaryId": "ANCILLARY_BAGGAGE_PROTECTION_ID",
+    "category": "BAGGAGE_PROTECTION",
     "vendor": "brb",
     "price": 5.41,
     "currency": "USD",
@@ -297,6 +299,7 @@ window.addEventListener("arcube:cart:updated", (event) => {
   {
     "id": "carbon-offset-001",
     "ancillaryId": "ANCILLARY_CARBON_OFFSET_ID",
+    "category": "CARBON_OFFSET",
     "vendor": "carbonclick",
     "price": 33.38,
     "currency": "USD",
@@ -313,12 +316,14 @@ window.addEventListener("arcube:cart:updated", (event) => {
       "perPassengerPrice": 33.38,
       "perPassengerCO2": 1404.76,
       "co2Unit": "KG",
-      "passengersInQuote": 1
+      "passengersInQuote": 1,
+      "passengers": [{ "id": "pax_1" }]
     }
   },
   {
     "id": "lounge-001",
     "ancillaryId": "ANCILLARY_LOUNGE_ID",
+    "category": "LOUNGE_ACCESS",
     "vendor": "collinson-lounge",
     "price": 44.06,
     "currency": "USD",
@@ -336,6 +341,7 @@ window.addEventListener("arcube:cart:updated", (event) => {
   {
     "id": "transfer-quote-001",
     "ancillaryId": "ANCILLARY_TRANSFER_ID",
+    "category": "AIRPORT_TRANSFER",
     "vendor": "mozio",
     "price": 67.21,
     "currency": "USD",
@@ -380,6 +386,7 @@ window.addEventListener("arcube:cart:updated", (event) => {
   },
   {
     "id": "car-rental-offer-001",
+    "category": "CAR_RENTAL",
     "vendor": "discovercars",
     "price": 538.95,
     "currency": "USD",
@@ -418,6 +425,7 @@ The add-to-cart event contains the current cart snapshot. The cart includes a ro
   "timestamp": "2026-03-25T10:15:00.000Z",
   "correlationId": "uuid-from-api",
   "payload": {
+    "itemId": "tellisim-plan-001",
     "cart": {
       "correlationId": "uuid-from-api",
       "customer": {
@@ -432,10 +440,26 @@ The add-to-cart event contains the current cart snapshot. The cart includes a ro
         "country_code_name": "US",
         "isValid": true
       },
+      "passengers": [
+        {
+          "id": "cust_timestamp",
+          "firstName": "First",
+          "lastName": "Last",
+          "email": "customer@example.com",
+          "isPrimary": true
+        },
+        {
+          "id": "pax_2",
+          "firstName": "Additional",
+          "lastName": "Passenger",
+          "email": "passenger@example.com"
+        }
+      ],
       "selectedAncillaries": [
         {
           "id": "tellisim-plan-001",
           "ancillaryId": "ANCILLARY_ESIM_ID",
+          "category": "ESIMS",
           "vendor": "tellisim",
           "price": 1.91,
           "currency": "USD",
@@ -452,6 +476,7 @@ The add-to-cart event contains the current cart snapshot. The cart includes a ro
         {
           "id": "transfer-quote-001",
           "ancillaryId": "ANCILLARY_TRANSFER_ID",
+          "category": "AIRPORT_TRANSFER",
           "vendor": "mozio",
           "price": 67.21,
           "currency": "USD",
