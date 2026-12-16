@@ -85,6 +85,12 @@ same token. It returns `401` with one of these codes:
 | `Missing or invalid origin header ... *.arcube.com` / `Not allowed by CORS` | White-label origin not configured for the environment | Confirm the environment is provisioned for `WHITE_LABEL`. |
 | `Transaction validation failed: items.0.vendor: Path 'vendor' is required` | Vendor not resolved for an item | Re-run from AirShopping; ensure the offer came from a valid search. |
 
+## OrderReshop and OrderChange
+
+These calls answer failures as `Errors: [{ Code, Message }]` with the HTTP status of the failure
+(`400`, `404`, `409`, `502`, `503`), not the `message` shape above. See
+[OrderReshop & OrderChange](/docs/api-offer-order-integration/order-change#errors) for the codes.
+
 ## Recommended client behavior
 
 - **Idempotency:** always send a fresh `x-idempotency-key` per OrderCreate; safe to retry the same

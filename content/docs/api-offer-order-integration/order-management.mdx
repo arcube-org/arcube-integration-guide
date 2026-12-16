@@ -45,7 +45,7 @@ After an order is created you can retrieve it individually or list a customer's 
 | `Order.Customer` / `Order.Passengers[]` | Buyer and traveller details. |
 | `Order.Items[]` | One entry per booked line: `OrderItemID`, `Name`, `ServiceTypeCode`, `Quantity`, `Status`, `PriceDetail.TotalAmount`, `Metadata`, plus the **delivered product** (see below). |
 | `Order.PriceSummary` | `{ Currency, GrandTotal }` for the order. |
-| `Order.CancellableItems[]` | One entry per line with its live `Status`, a `Cancellable` flag and the booking-time `CancellationPolicy`. Pass an `ItemID` to [OrderCancel](/docs/api-offer-order-integration/order-cancel). |
+| `Order.CancellableItems[]` | One entry per line with its live `Status`, a `Cancellable` flag and the booking-time `CancellationPolicy`. Pass an `ItemID` to [OrderCancel](/docs/api-offer-order-integration/order-cancel), or to [OrderReshop](/docs/api-offer-order-integration/order-change) to change it. |
 | `Metadata.CorrelationID` | Correlation id for traceability. |
 
 All money is in **major units** — `{ "amount": 33.17, "currency": "USD" }` means $33.17. (The

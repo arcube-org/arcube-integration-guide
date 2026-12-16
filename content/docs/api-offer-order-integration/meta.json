@@ -10,6 +10,7 @@
     "live-order-updates",
     "order-management",
     "order-cancel",
+    "order-change",
     "products",
     "errors",
     "examples"
