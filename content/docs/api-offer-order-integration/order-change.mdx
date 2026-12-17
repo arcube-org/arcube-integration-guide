@@ -1,0 +1,312 @@
+---
+title: OrderReshop & OrderChange
+description: Change a booked item — what can change, the price of a change, making it, and following it until the supplier settles it.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+`POST /orderreshop` · `POST /orderchange` · `POST /orderchangestatus`
+
+A confirmed item can be changed after booking without cancelling it. Three calls cover it:
+
+| Call | What it does |
+| --- | --- |
+| **OrderReshop** without `Changes` | Says whether the item can change, which fields can change, and their current values. |
+| **OrderReshop** with `Changes` | Prices the change without making it, and returns a `ReshopOffer` with a `ChangeID`. |
+| **OrderChange** | Makes the change: either accepts a `ReshopOffer`, or applies a transfer's details at once. |
+| **OrderChangeStatus** | Says where a change stands while the supplier settles it. |
+
+<Callout type="warn" title="One item per request">
+  Each call changes exactly **one** item, named by its `ORDI-n` label from OrderView
+  (`Items[].OrderItemID`). To change several items, send one request per item.
+</Callout>
+
+## What can change
+
+What an item allows comes back from OrderReshop as its `Kind`. There are two ways a change is made:
+
+| `Kind` | Products | Fields | How it is made |
+| --- | --- | --- | --- |
+| `DETAILS` | Airport transfer (most suppliers) | `flight`, `returnFlight`, `signText`, `comment`, `leadPassenger` | **At once**, with OrderChange. The price never moves. |
+| `REBOOK` | Airport transfer (one-way trips with some suppliers) | `pickupDatetime`, `startAddress`, `endAddress`, `numPassengers` | **Priced first**: OrderReshop with `Changes`, then OrderChange accepts it. |
+| `PARKING` | Airport parking | `fromDate`, `toDate` | **Priced first**: OrderReshop with `Changes`, then OrderChange accepts it. |
+
+Other products (eSIM, lounge access, fast track, carbon offset, baggage protection, car rental)
+cannot be changed: cancel and book again instead.
+
+<Callout type="warn" title="Changes that move money">
+  An order paid through your own payment system (`AIRLINE_WEBSITE`) can only make changes that keep
+  the same price. A priced change that would cost more or less is refused with
+  `PRICE_CHANGE_NOT_SUPPORTED` (`409`). Changes of `Kind` `DETAILS` never move money.
+</Callout>
+
+<Callout type="info" title="Headers">
+  Send `Authorization: Bearer <token>` on every call, and `x-correlation-id` for traceability.
+  OrderChange with `Changes` also needs `x-idempotency-key` (see
+  [Change a transfer's details](#step-2a--change-a-transfers-details)).
+</Callout>
+
+## Step 1 — Ask what can change
+
+```json title="POST /orderreshop"
+{
+  "OrderReshopRQ": {
+    "Query": {
+      "OrderID": "0d1dd3ac-d6bb-4378-b590-acd840156aab",
+      "OrderItems": [{ "OrderItemID": "ORDI-1" }]
+    },
+    "Metadata": { "Tenant": "<your-tenant-id>" }
+  }
+}
+```
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `Query.OrderID` | Yes | The order id from OrderCreate (`Order.OrderID`). |
+| `Query.OrderItems[]` | Yes | Exactly one entry; `OrderItemID` is the item's `ORDI-n` label. |
+| `Changes` | No | Leave it out to ask what can change. Send it to price a change ([Step 2b](#step-2b--price-a-change-then-accept-it)). |
+| `Metadata.Tenant` | No | Tenant id. |
+
+```json title="200 — a transfer whose details can change"
+{
+  "OrderReshopRS": {
+    "Document": { "Name": "Arcube NDC-like OrderReshop Response", "ReferenceVersion": "1.0" },
+    "Order": {
+      "OrderID": "0d1dd3ac-d6bb-4378-b590-acd840156aab",
+      "ChangeOptions": {
+        "ItemID": "ORDI-1",
+        "Changeable": true,
+        "Kind": "DETAILS",
+        "Fields": ["flight", "signText", "comment", "leadPassenger"],
+        "LeadPassengerFields": ["firstName", "lastName", "email", "phone"],
+        "Current": {
+          "Flight": { "Airline": "DM", "FlightNumber": "1240" },
+          "SignText": "Ana Lopez",
+          "LeadPassenger": {
+            "FirstName": "Ana",
+            "MiddleName": null,
+            "LastName": "Lopez",
+            "Email": "ndc.change.test@example.com",
+            "Phone": "+18095550000"
+          }
+        }
+      }
+    }
+  },
+  "Metadata": { "CorrelationID": "8e57d4b9-bc2e-4cef-8b15-68d625b810f5" }
+}
+```
+
+| `ChangeOptions` field | Description |
+| --- | --- |
+| `Changeable` | Whether the item can change now. |
+| `Reason` | When `Changeable` is `false`: why (see [Reasons an item cannot change](#reasons-an-item-cannot-change)). |
+| `Kind` | `DETAILS`, `REBOOK` or `PARKING` — which way the change is made. |
+| `Fields` | The keys you may send in `Changes`, spelled exactly as you send them. |
+| `LeadPassengerFields` | For `DETAILS`: the keys `leadPassenger` accepts. |
+| `Current` | The item's current values for those fields. |
+
+## Step 2a — Change a transfer's details
+
+For `Kind: DETAILS`, send the new values to OrderChange. The supplier is asked at once; there is
+no price and no quote. Send only what changes — a blank value leaves the field as it is.
+
+```json title="POST /orderchange (x-idempotency-key: f18e6d0c-93ed-469c-bbb1-9caeecc082f8)"
+{
+  "OrderChangeRQ": {
+    "Query": {
+      "OrderID": "0d1dd3ac-d6bb-4378-b590-acd840156aab",
+      "OrderItems": [{ "OrderItemID": "ORDI-1" }]
+    },
+    "Changes": {
+      "flight": { "airline": "DM", "flightNumber": "1240" },
+      "signText": "Ana Lopez",
+      "comment": "Two large suitcases"
+    }
+  }
+}
+```
+
+| `Changes` field | Limits |
+| --- | --- |
+| `flight` / `returnFlight` | `{ airline, flightNumber }`. `airline` up to 3 characters, `flightNumber` up to 8. `returnFlight` only when `Fields` lists it. |
+| `signText` | The name on the driver's sign, up to 100 characters. |
+| `comment` | A note to the driver, up to 500 characters. |
+| `leadPassenger` | Any of `LeadPassengerFields`. Names up to 100 characters; `email` a valid address; `phone` the **whole** number with its country code, e.g. `+18095550000`. |
+
+```json title="200 — changed"
+{
+  "OrderChangeRS": {
+    "Document": { "Name": "Arcube NDC-like OrderChange Response", "ReferenceVersion": "1.0" },
+    "Order": {
+      "OrderID": "0d1dd3ac-d6bb-4378-b590-acd840156aab",
+      "Change": { "ChangeID": "f18e6d0c-93ed-469c-bbb1-9caeecc082f8", "ItemID": "ORDI-1", "Status": "CHANGED" }
+    }
+  },
+  "Metadata": { "CorrelationID": "bf001922-bf0d-454e-a8e0-9123ccd52c8d" }
+}
+```
+
+### Idempotency
+
+A details change **requires** an idempotency key, in `x-idempotency-key` or
+`Metadata.IdempotencyKey`. It becomes the `ChangeID`. Sending the same change again with the same
+key answers `CHANGED` without asking the supplier or emailing the traveller twice.
+
+If the supplier does not confirm (`502`, `Change.Status: NOT_CONFIRMED`, `Retryable: true`), it may
+or may not have applied: send the same request again with the same key — it sets the same values.
+
+## Step 2b — Price a change, then accept it
+
+For `Kind: REBOOK` and `PARKING`, first send the change to OrderReshop. Nothing changes yet.
+
+```json title="POST /orderreshop — new pickup time"
+{
+  "OrderReshopRQ": {
+    "Query": {
+      "OrderID": "5670e697-fb80-4e8b-993d-1c945c52c720",
+      "OrderItems": [{ "OrderItemID": "ORDI-1" }]
+    },
+    "Changes": { "pickupDatetime": "2027-01-22 16:30" }
+  }
+}
+```
+
+| `Kind` | `Changes` |
+| --- | --- |
+| `REBOOK` | `pickupDatetime` as `YYYY-MM-DD HH:MM`, **local to the pickup**; `startAddress`, `endAddress` (up to 300 characters); `numPassengers` (1–16). |
+| `PARKING` | `fromDate` and `toDate` as `YYYY-MM-DD HH:MM`, **local to the car park** (no seconds, no offset). |
+
+```json title="200 — the ReshopOffer"
+{
+  "OrderReshopRS": {
+    "Document": { "Name": "Arcube NDC-like OrderReshop Response", "ReferenceVersion": "1.0" },
+    "Order": {
+      "OrderID": "5670e697-fb80-4e8b-993d-1c945c52c720",
+      "ReshopOffer": {
+        "ChangeID": "8a51e969-fb93-4923-be86-6f0f62c21003",
+        "ItemID": "ORDI-1",
+        "ExpiresAt": "2026-12-15T19:06:05.000Z",
+        "PriceDifference": { "Amount": 0, "Currency": "USD" },
+        "Requested": { "PickupDatetime": "2027-01-22 16:30" },
+        "Offer": {
+          "PickupTimeIso": "2027-01-22T16:30:00-04:00",
+          "VehicleType": "bus",
+          "Vehicle": { "Code": "shuttle", "Name": "Shared shuttle", "Category": "Shared" }
+        }
+      }
+    }
+  },
+  "Metadata": { "CorrelationID": "c9f6eda4-03e9-4a0e-a082-36d31791b82b" }
+}
+```
+
+`PriceDifference.Amount` is always `0` on these orders: a change that would cost more or less is
+refused at this step with `PRICE_CHANGE_NOT_SUPPORTED`. The offer holds until `ExpiresAt` —
+minutes, not hours (a car park's quote lasts 5 minutes).
+
+Then accept it by its `ChangeID`:
+
+```json title="POST /orderchange"
+{
+  "OrderChangeRQ": {
+    "AcceptReshopOffer": { "ChangeID": "8a51e969-fb93-4923-be86-6f0f62c21003" }
+  }
+}
+```
+
+| HTTP | `Change.Status` | Meaning |
+| --- | --- | --- |
+| `200` | `CHANGED` | The supplier made the change and the order shows it. Accepting again answers the same. |
+| `202` | `PENDING` | The supplier has not settled it yet. Follow it with [OrderChangeStatus](#step-3--follow-a-pending-change). |
+
+```json title="200 — changed"
+{
+  "OrderChangeRS": {
+    "Document": { "Name": "Arcube NDC-like OrderChange Response", "ReferenceVersion": "1.0" },
+    "Order": { "Change": { "ChangeID": "8a51e969-fb93-4923-be86-6f0f62c21003", "Status": "CHANGED" } }
+  },
+  "Metadata": { "CorrelationID": "692f593f-a51d-482c-b897-735a91a0f92b" }
+}
+```
+
+## Step 3 — Follow a pending change
+
+```json title="POST /orderchangestatus"
+{
+  "OrderChangeStatusRQ": { "ChangeID": "8a51e969-fb93-4923-be86-6f0f62c21003" }
+}
+```
+
+```json title="200 — after the supplier made it"
+{
+  "OrderChangeStatusRS": {
+    "Document": { "Name": "Arcube NDC-like OrderChangeStatus Response", "ReferenceVersion": "1.0" },
+    "Change": {
+      "ChangeID": "8a51e969-fb93-4923-be86-6f0f62c21003",
+      "Status": "CHANGED",
+      "Requested": { "PickupDatetime": "2027-01-22 16:30" },
+      "ExpiresAt": "2026-12-15T19:06:05.000Z"
+    }
+  },
+  "Metadata": { "CorrelationID": "692f593f-a51d-482c-b897-735a91a0f92b" }
+}
+```
+
+| `Status` | Meaning |
+| --- | --- |
+| `QUOTED` | Priced, not accepted yet. |
+| `PENDING` | Accepted; the supplier is settling it. Ask again in a minute or two. |
+| `CHANGED` | Done. OrderView shows the new booking. |
+| `FAILED` | Not made. `FailureCode` says why (`QUOTE_EXPIRED`, or the supplier's refusal). The booking is as it was. |
+
+<Callout type="info" title="Details changes are not followed">
+  A details change is settled when OrderChange answers, so its `ChangeID` is not known to
+  OrderChangeStatus (`404 CHANGE_NOT_FOUND`).
+</Callout>
+
+## Errors
+
+These three calls answer every failure with an HTTP status and `Errors`:
+
+```json title="400"
+{
+  "Errors": [{ "Code": "INVALID_DETAILS", "Message": "Invalid value for leadPassenger.phone" }],
+  "Metadata": { "CorrelationID": "bf001922-bf0d-454e-a8e0-9123ccd52c8d" }
+}
+```
+
+| HTTP | `Code` | Cause | Fix |
+| --- | --- | --- | --- |
+| 400 | `MISSING_ORDER_ID`, `ONE_ITEM_REQUIRED` | `Query` incomplete | Send `Query.OrderID` and exactly one `OrderItems` entry. |
+| 400 | `MISSING_CHANGE`, `AMBIGUOUS_CHANGE`, `MISSING_CHANGE_ID` | OrderChange needs exactly one of `AcceptReshopOffer.ChangeID` or `Query` + `Changes` | Send one of them. |
+| 400 | `IDEMPOTENCY_KEY_REQUIRED` | A details change without a key | Send `x-idempotency-key`. |
+| 400 | `INVALID_CHANGES`, `INVALID_DETAILS` | A value has the wrong format or is too long | The message names the field. |
+| 400 | `FIELD_NOT_CHANGEABLE` | A field this item does not allow | Send only what `Fields` lists. |
+| 400 | `NOTHING_TO_CHANGE` | Every value is already the current one, or no key in `Changes` is one this item has | Send the fields `Fields` lists. |
+| 401 | `TOKEN_INVALID` and the other [token codes](/docs/api-offer-order-integration/errors#authentication) | The token was rejected | Log in again. |
+| 404 | `ORDER_NOT_FOUND`, `ITEM_NOT_FOUND`, `CHANGE_NOT_FOUND` | Unknown order, item or change, or one your token does not own | Check the ids. |
+| 409 | `NOT_CHANGEABLE` and the other [reasons](#reasons-an-item-cannot-change) | The item cannot change now | Ask OrderReshop again; cancel and rebook if it never can. |
+| 409 | `PRICE_CHANGE_NOT_SUPPORTED` | The change would move money on an order you collected payment for | Only same-price changes can be made. |
+| 409 | `NO_AVAILABILITY` | Nothing available for the new values | Try other values. |
+| 409 | `QUOTE_EXPIRED`, `QUOTE_STALE` | The `ReshopOffer` ran out, or the booking changed since | Price it again with OrderReshop. |
+| 409 | `CHANGE_IN_PROGRESS` | Another change to this item is being made | Wait for it (OrderChangeStatus), then try again. |
+| 409 | `REJECTED`, or the supplier's own code | The supplier refused the change | The booking is as it was. Try other values. |
+| 422 | `UNSUPPORTED`, `INVALID_REQUEST` | The supplier does not accept this change for this booking | The booking is as it was. |
+| 502 | `SUPPLIER_UNAVAILABLE`, `PRICING_UNAVAILABLE`, `NO_ANSWER` | The supplier or pricing did not answer | Retry. A details change is safe to resend with the same key. |
+| 503 | `VENDOR_DISABLED` | Changes for this supplier are switched off | Retry later. |
+
+### Reasons an item cannot change
+
+`ChangeOptions.Reason` (with `Changeable: false`), or the `Code` of a `409`:
+
+| Reason | Meaning |
+| --- | --- |
+| `NOT_CHANGEABLE` | This product or supplier has no change. |
+| `NOT_CONFIRMED` | The item is not `CONFIRMED`. |
+| `CANCELLATION_STARTED` | The item is being cancelled. |
+| `SERVICE_STARTED` | The service time has passed. |
+| `CHANGE_IN_PROGRESS` | Another change is being made. |
+| `ROUND_TRIP_UNSUPPORTED` | A round-trip transfer of a supplier that only changes one-way trips. |
+| `AMENITIES_NOT_CHANGEABLE` | The transfer has paid extras the supplier cannot carry over. |
+| `NO_REFERENCE` | The supplier's booking reference is missing; contact Arcube. |
