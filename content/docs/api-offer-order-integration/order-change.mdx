@@ -201,8 +201,9 @@ For `Kind: REBOOK` and `PARKING`, first send the change to OrderReshop. Nothing 
 }
 ```
 
-`PriceDifference.Amount` is what the change would cost (positive) or give back (negative). The
-offer holds until `ExpiresAt` — minutes, not hours (a car park's quote lasts 5 minutes).
+`PriceDifference.Amount` is always `0` on these orders: a change that would cost more or less is
+refused at this step with `PRICE_CHANGE_NOT_SUPPORTED`. The offer holds until `ExpiresAt` —
+minutes, not hours (a car park's quote lasts 5 minutes).
 
 Then accept it by its `ChangeID`:
 

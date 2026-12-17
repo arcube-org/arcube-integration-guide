@@ -88,7 +88,7 @@ same token. It returns `401` with one of these codes:
 ## OrderReshop and OrderChange
 
 These calls answer failures as `Errors: [{ Code, Message }]` with the HTTP status of the failure
-(`400`, `404`, `409`, `502`, `503`), not the `message` shape above. See
+(`400`, `401`, `404`, `409`, `422`, `502`, `503`), not the `message` shape above. See
 [OrderReshop & OrderChange](/docs/api-offer-order-integration/order-change#errors) for the codes.
 
 ## Recommended client behavior
